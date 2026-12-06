@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Espace restaurateur | RESTO COMMANDE AFRICA</title>
+<meta name="theme-color" content="#c8102e">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifeste.json">
+<style>
+:root{--p:#c8102e;--bg:#f4f1ec;--bd:#e3ddd2;--mut:#6b6b6b}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:#1f1f1f}
+button{font:inherit;cursor:pointer}
+.top{background:var(--p);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+.top b{font-size:17px}
+.nav{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#fff;border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+.nav button{white-space:nowrap;border:0;background:#f0ebe3;border-radius:20px;padding:8px 14px;font-weight:600}
+.nav button.on{background:var(--p);color:#fff}
+.wrap{max-width:760px;margin:0 auto;padding:12px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:14px;text-align:center}
+.stat b{display:block;font-size:26px;color:var(--p)}
+.btn{border:0;border-radius:10px;padding:11px 14px;font-weight:600;background:var(--p);color:#fff;text-decoration:none;display:inline-block}
+.btn.sec{background:#fff;color:var(--p);border:2px solid var(--p)}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn.gr{background:#2e7d32}
+.btn.dk{background:#555}
+input,textarea,select{width:100%;padding:11px;border:1px solid #cfc8bd;border-radius:10px;font:inherit;margin:4px 0 10px;background:#fff}
+input[type=checkbox]{width:auto;margin:0 8px 0 0}
+label{font-weight:600;font-size:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.muted{color:var(--mut);font-size:13px}
+.thumb{width:54px;height:54px;border-radius:10px;object-fit:cover;background:#f0ebe3;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.badge{padding:3px 9px;border-radius:12px;font-size:12px;font-weight:700;color:#fff}
+.s-new{background:#d32f2f}.s-preparing{background:#f57c00}.s-ready{background:#1976d2}.s-completed{background:#2e7d32}.s-cancelled{background:#777}
+.back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#fff;width:100%;max-width:560px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px}
+.login{max-width:380px;margin:40px auto;padding:20px}
+.err{color:#b00020;font-size:14px;min-height:18px}
+.gap>*{margin-right:6px;margin-top:6px}
+.preview{max-width:100%;max-height:140px;border-radius:10px;display:block;margin-bottom:8px}
+</style>
+<link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<div id="root"></div>
+<div id="modal"></div>
+
+<script type="module">
+import { auth, db } from "./firebase.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, query, orderBy, limit, writeBatch, serverTimestamp, Timestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = n => Math.round(Number(n || 0)).toLocaleString("fr-FR") + " FCFA";
+const DAYS = [["mon", "Lundi"], ["tue", "Mardi"], ["wed", "Mercredi"], ["thu", "Jeudi"], ["fri", "Vendredi"], ["sat", "Samedi"], ["sun", "Dimanche"]];
+const STATUS = { new: "Nouvelle", preparing: "En préparation", ready: "Prête", completed: "Terminée", cancelled: "Annulée" };
+
+let user = null, R = null, P = null, items = [], orders = [], tab = "dash", ordersFilter = "active", unsubs = [], firstOrders = true;
+let tmp = {}; // images en attente
+
+/* ---------- Son + notification ---------- */
+let actx;
+document.addEventListener("click", () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} });
+function beep() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    [0, .3, .6].forEach(t => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.connect(g); g.connect(actx.destination); o.frequency.value = 880; g.gain.value = .25;
+      o.start(actx.currentTime + t); o.stop(actx.currentTime + t + .18);
+    });
+  } catch (e) {}
+}
+window.askNotif = async () => {
+  if (!("Notification" in window)) return alert("Les notifications ne sont pas prises en charge sur cet appareil.");
+  const p = await Notification.requestPermission();
+  alert(p === "granted" ? "Notifications activées." : "Notifications bloquées.");
+};
+
+/* ---------- Images : redimension + base64 ---------- */
+function pickImage(file, maxW, q) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const r = Math.min(1, maxW / img.width);
+        const c = document.createElement("canvas");
+        c.width = img.width * r; c.height = img.height * r;
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        res(c.toDataURL("image/jpeg", q));
+      };
+      img.onerror = rej; img.src = fr.result;
+    };
+    fr.onerror = rej; fr.readAsDataURL(file);
+  });
+}
+window.imgPicked = async (inp, key, maxW, q, prevId) => {
+  if (!inp.files[0]) return;
+  try { tmp[key] = await pickImage(inp.files[0], maxW, q); $(prevId).src = tmp[key]; $(prevId).style.display = "block"; }
+  catch (e) { alert("Impossible de lire cette image."); }
+};
+
+/* ---------- Authentification ---------- */
+function loginScreen(mode) {
+  $("root").innerHTML = '<div class="login card"><h1 style="text-align:center">🍽️ RESTO COMMANDE AFRICA</h1>' +
+    '<p class="muted" style="text-align:center">' + (mode === "signup" ? "Créez le compte de votre restaurant" : "Connexion du restaurateur") + '</p>' +
+    '<label>E-mail</label><input id="em" type="email" autocomplete="email">' +
+    '<label>Mot de passe' + (mode === "signup" ? " (6 caractères minimum)" : "") + '</label><input id="pw" type="password" autocomplete="' + (mode === "signup" ? "new-password" : "current-password") + '">' +
+    '<div class="err" id="err"></div>' +
+    '<button class="btn" style="width:100%" onclick="doAuth(\'' + mode + '\')">' + (mode === "signup" ? "Créer le compte" : "Se connecter") + '</button>' +
+    '<p style="text-align:center">' + (mode === "signup" ? '<a href="#" onclick="loginScreen(\'login\');return false">Déjà un compte ? Se connecter</a>' :
+      '<a href="#" onclick="loginScreen(\'signup\');return false">Nouveau restaurant ? Créer un compte</a><br><br><a href="#" onclick="resetPw();return false">Mot de passe oublié ?</a>') + '</p></div>';
+}
+window.loginScreen = loginScreen;
+window.doAuth = async mode => {
+  const e = $("em").value.trim(), p = $("pw").value;
+  try {
+    if (mode === "signup") await createUserWithEmailAndPassword(auth, e, p);
+    else await signInWithEmailAndPassword(auth, e, p);
+  } catch (x) {
+    const m = { "auth/invalid-credential": "E-mail ou mot de passe incorrect.", "auth/email-already-in-use": "Cet e-mail est déjà utilisé.", "auth/weak-password": "Mot de passe trop court (6 caractères minimum).", "auth/invalid-email": "E-mail invalide." };
+    $("err").textContent = m[x.code] || x.message;
+  }
+};
+window.resetPw = async () => {
+  const e = $("em").value.trim();
+  if (!e) return ($("err").textContent = "Écrivez d’abord votre e-mail.");
+  try { await sendPasswordResetEmail(auth, e); $("err").textContent = "E-mail de réinitialisation envoyé."; } catch (x) { $("err").textContent = x.message; }
+};
+window.logout = () => signOut(auth);
+
+onAuthStateChanged(auth, async u => {
+  unsubs.forEach(f => f()); unsubs = []; R = null; P = null; items = []; orders = []; firstOrders = true;
+  user = u;
+  if (!u) return loginScreen("login");
+  $("root").innerHTML = '<div class="wrap">Chargement…</div>';
+  const ref = doc(db, "restaurants", u.uid);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) await createRestaurant(u);
+  unsubs.push(onSnapshot(ref, s => { R = s.data(); if (R) { document.documentElement.style.setProperty("--p", R.primary || "#c8102e"); if (!["info", "hours", "settings"].includes(tab) || !$("view")) shell(); } }));
+  unsubs.push(onSnapshot(doc(db, "config", "pricing"), s => { P = s.exists() ? s.data() : {}; if (tab === "sub" && $("view")) view(); }, () => { P = {}; if (tab === "sub" && $("view")) view(); }));
+  unsubs.push(onSnapshot(collection(db, "restaurants", u.uid, "items"), s => { items = s.docs.map(d => ({ id: d.id, ...d.data() })); if (tab === "menu" && !$("modal").innerHTML) view(); }));
+  unsubs.push(onSnapshot(query(collection(db, "restaurants", u.uid, "orders"), orderBy("createdAt", "desc"), limit(150)), s => {
+    orders = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (!firstOrders) s.docChanges().forEach(c => {
+      if (c.type === "added" && c.doc.data().status === "new") {
+        beep();
+        try { if (Notification.permission === "granted") new Notification("Nouvelle commande #" + c.doc.data().number, { body: money(c.doc.data().total) }); } catch (e) {}
+      }
+    });
+    firstOrders = false;
+    if (R && (tab === "dash" || tab === "orders")) view();
+    badge();
+  }));
+});
+
+/* ---------- Creation du restaurant + menu de demo ---------- */
+async function createRestaurant(u) {
+  const hours = {}; DAYS.forEach(([k]) => hours[k] = { open: "10:00", close: "22:00", closed: false });
+  const cats = ["Plats chauds", "Grillades", "Accompagnements", "Boissons", "Desserts"];
+  await setDoc(doc(db, "restaurants", u.uid), {
+    name: "Mon restaurant", phone: "", email: u.email || "", address: "", description: "Cuisine africaine préparée à la commande.",
+    logo: "", cover: "", primary: "#c8102e", categories: cats, hours,
+    settings: { accepting: true, pickup: true, delivery: true, deliveryFee: 500, taxRate: 0, minOrder: 0 },
+    stripe: { enabled: false }, ownerUid: u.uid, createdAt: serverTimestamp(),
+    sub: { status: "trial", plan: "trial", expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86400000) }
+  });
+  const exG = [{ name: "Alloco", price: 500 }, { name: "Œuf", price: 300 }, { name: "Supplément de viande", price: 1000 }];
+  const D = [
+    ["Plats chauds", "Riz sauce tomate au poisson", "Riz blanc, sauce tomate et poisson frit.", 1500, [], []],
+    ["Plats chauds", "Riz au gras", "Riz gras façon locale, servi avec du poulet.", 2000, [], []],
+    ["Plats chauds", "Akoumé sauce gombo", "Pâte de maïs, sauce gombo et viande.", 1500, [], []],
+    ["Plats chauds", "Fufu sauce arachide", "Fufu et sauce arachide avec de la viande.", 2000, [], []],
+    ["Plats chauds", "Attiéké poisson frit", "Attiéké, poisson frit, oignons et piment.", 2500, [], []],
+    ["Grillades", "Poulet braisé", "Poulet mariné et braisé au feu de bois.", 0, [{ name: "Quart de poulet", price: 2500 }, { name: "Demi-poulet", price: 4500 }, { name: "Poulet entier", price: 8500 }], exG],
+    ["Grillades", "Tilapia braisé", "Tilapia frais braisé, sauce piment.", 3500, [], exG],
+    ["Grillades", "Brochettes de bœuf", "5 brochettes grillées au piment.", 1500, [], []],
+    ["Grillades", "Porc au four", "Porc rôti, servi avec oignons et piment.", 3000, [], []],
+    ["Accompagnements", "Alloco", "Bananes plantain frites.", 1000, [], []],
+    ["Accompagnements", "Igname frite", "Igname frite croustillante.", 1000, [], []],
+    ["Accompagnements", "Attiéké", "Semoule de manioc.", 500, [], []],
+    ["Accompagnements", "Salade", "Laitue, tomate, concombre, oignon.", 500, [], []],
+    ["Boissons", "Eau minérale", "", 500, [], []],
+    ["Boissons", "Coca-Cola", "", 700, [], []],
+    ["Boissons", "Fanta", "", 700, [], []],
+    ["Boissons", "Jus de bissap", "Bissap frais maison.", 500, [], []],
+    ["Boissons", "Jus de gingembre", "Gingembre frais maison.", 500, [], []],
+    ["Boissons", "Bière", "Bière bien fraîche.", 1000, [], []],
+    ["Desserts", "Salade de fruits", "Fruits frais de saison.", 1000, [], []],
+    ["Desserts", "Beignets", "Beignets sucrés faits maison.", 500, [], []]
+  ];
+  const b = writeBatch(db);
+  D.forEach(([category, name, description, price, sizes, extras]) => {
+    b.set(doc(collection(db, "restaurants", u.uid, "items")), { category, name, description, price, sizes, extras, image: "", available: true });
+  });
+  await b.commit();
+}
+
+/* ---------- Structure ---------- */
+const TABS = [["dash", "Tableau de bord"], ["orders", "Commandes"], ["menu", "Gérer le menu"], ["info", "Informations du restaurant"], ["hours", "Horaires d’ouverture"], ["settings", "Paramètres"], ["sub", "Abonnement"]];
+function shell() {
+  if (!R) return;
+  if (!subInfo().active) tab = "sub";
+  $("root").innerHTML = '<div class="top"><b>🍽️ ' + esc(R.name) + '</b><button class="btn sm dk" onclick="logout()">Déconnexion</button></div>' +
+    '<div class="nav">' + TABS.map(([k, n]) => '<button id="t_' + k + '" class="' + (tab === k ? "on" : "") + '" onclick="goTab(\'' + k + '\')">' + n + '<span id="b_' + k + '"></span></button>').join("") + '</div>' +
+    '<div class="wrap" id="view"></div>';
+  view(); badge();
+}
+window.goTab = k => { if (!subInfo().active) k = "sub"; tab = k; tmp = {}; document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("on", b.id === "t_" + k)); view(); };
+function badge() {
+  const el = $("b_orders"); if (!el) return;
+  const n = orders.filter(o => o.status === "new").length;
+  el.textContent = n ? " (" + n + ")" : "";
+}
+function view() {
+  const v = $("view"); if (!v || !R) return;
+  if (!subInfo().active && tab !== "sub") tab = "sub";
+  v.innerHTML = banner() + ({ dash, orders: ordersView, menu: menuView, info: infoView, hours: hoursView, settings: settingsView, sub: subView }[tab])();
+}
+
+/* ---------- Abonnement ---------- */
+const WORKER_URL = "https://resto-activa.alkaolimited.workers.dev";
+function subInfo() {
+  const s = R && R.sub;
+  if (!s || !s.expiresAt) return { legacy: true, active: true };
+  const ms = s.expiresAt.toMillis ? s.expiresAt.toMillis() : Number(s.expiresAt);
+  const left = ms - Date.now();
+  return { legacy: false, active: left > 0, days: Math.max(0, Math.ceil(left / 86400000)), date: new Date(ms), status: s.status };
+}
+function banner() {
+  const s = subInfo(); if (s.legacy) return "";
+  if (!s.active) return '<div class="card" style="background:#fdecea;border-color:#d32f2f"><b>Abonnement expiré.</b> Votre page de commande est en pause. Renouvelez ci-dessous pour la rouvrir.</div>';
+  if (s.status === "trial" || s.days <= 7) return '<div class="card" style="background:#fff8e1;border-color:#f5b400"><b>' + (s.status === "trial" ? "Essai gratuit" : "Abonnement") + ' :</b> ' + s.days + ' jour(s) restant(s).</div>';
+  return "";
+}
+function subView() {
+  const s = subInfo();
+  const st = s.legacy ? "Actif" : s.active ? (s.status === "trial" ? "Essai gratuit" : "Actif") + " — " + s.days + " jour(s) restant(s) (jusqu’au " + s.date.toLocaleDateString("fr-FR") + ")" : "Expiré le " + s.date.toLocaleDateString("fr-FR");
+  const Q = P || {};
+  const b1 = Q.buy1 && Q.price1 ? '<a class="btn" style="display:block;text-align:center;margin-bottom:8px" target="_blank" href="' + esc(Q.buy1) + '">Acheter 1 mois — ' + money(Q.price1) + '</a>' : "";
+  const b3 = Q.buy3 && Q.price3 ? '<a class="btn sec" style="display:block;text-align:center" target="_blank" href="' + esc(Q.buy3) + '">Acheter 3 mois — ' + money(Q.price3) + '</a>' : "";
+  const buy = b1 || b3 ? b1 + b3 : '<p class="muted">' + (P === null ? "Chargement des tarifs…" : "Les tarifs seront bientôt disponibles.") + '</p>';
+  return '<h2>Abonnement</h2><div class="card"><b>Statut</b><p>' + esc(st) + '</p></div>' +
+    '<div class="card"><b>Activer ou renouveler</b>' +
+    '<p class="muted">Achetez une formule, puis entrez le code de licence reçu par e-mail.</p>' + buy +
+    '<p style="margin:14px 0 6px"><b>Vous avez un code ?</b></p>' +
+    '<input id="lic" placeholder="Collez votre code de licence" autocapitalize="off" autocomplete="off" style="width:100%;padding:11px;border:1px solid #ccc;border-radius:10px;margin-bottom:8px">' +
+    '<button class="btn" id="licBtn" style="width:100%" onclick="redeem()">Activer</button>' +
+    '<p id="licMsg" style="margin:10px 0 0"></p></div>';
+}
+window.redeem = async () => {
+  const code = ($("lic").value || "").trim(), msg = $("licMsg"), btn = $("licBtn");
+  if (!code) { msg.style.color = "#d32f2f"; msg.textContent = "Veuillez entrer votre code."; return; }
+  btn.disabled = true; msg.style.color = "#555"; msg.textContent = "Vérification…";
+  try {
+    const idToken = await auth.currentUser.getIdToken();
+    const r = await fetch(WORKER_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, idToken }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.ok) { msg.style.color = "#2e7d32"; msg.textContent = "Abonnement activé ! " + d.months + " mois ajouté(s)."; }
+    else { msg.style.color = "#d32f2f"; msg.textContent = d.error || "Une erreur est survenue. Réessayez."; }
+  } catch (e) { msg.style.color = "#d32f2f"; msg.textContent = "Erreur de réseau. Réessayez."; }
+  btn.disabled = false;
+};
+
+/* ---------- Tableau de bord ---------- */
+function pageUrl() { return location.href.replace(/admin\.html.*$/, "") + "index.html?r=" + user.uid; }
+function dash() {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const today = orders.filter(o => o.createdAt && o.createdAt.toDate() >= start && o.status !== "cancelled");
+  const rev = today.reduce((a, o) => a + (o.total || 0), 0);
+  const nw = orders.filter(o => o.status === "new").length;
+  const act = orders.filter(o => ["new", "preparing", "ready"].includes(o.status)).length;
+  return '<div class="grid"><div class="stat"><b>' + nw + '</b>Nouvelles commandes</div><div class="stat"><b>' + act + '</b>Commandes en cours</div>' +
+    '<div class="stat"><b>' + today.length + '</b>Commandes aujourd’hui</div><div class="stat"><b>' + money(rev) + '</b>Ventes du jour</div></div><br>' +
+    '<div class="card"><b>Votre page de commande publique</b><p class="muted" style="word-break:break-all">' + esc(pageUrl()) + '</p>' +
+    '<div class="gap"><button class="btn sm" onclick="copyLink()">Copier le lien</button><a class="btn sm sec" target="_blank" href="' + esc(pageUrl()) + '">Ouvrir la page</a></div></div>' +
+    '<div class="card"><b>Alertes de commande</b><p class="muted">Gardez cette page ouverte pour entendre un son à chaque nouvelle commande.</p><button class="btn sm" onclick="askNotif()">Activer les notifications</button></div>';
+}
+window.copyLink = async () => { try { await navigator.clipboard.writeText(pageUrl()); alert("Lien copié."); } catch (e) { prompt("Copiez ce lien :", pageUrl()); } };
+
+/* ---------- Commandes ---------- */
+function ordersView() {
+  const list = orders.filter(o => ordersFilter === "all" || ["new", "preparing", "ready"].includes(o.status));
+  let h = '<div class="row"><h2 style="margin:0">Commandes</h2><select style="width:auto" onchange="ordersFilter=this.value;view()"><option value="active"' + (ordersFilter === "active" ? " selected" : "") + '>En cours</option><option value="all"' + (ordersFilter === "all" ? " selected" : "") + '>Toutes</option></select></div><br>';
+  if (!list.length) h += '<div class="card muted">Aucune commande pour le moment.</div>';
+  list.forEach(o => {
+    const c = o.customer || {};
+    h += '<div class="card"><div class="row"><b>#' + esc(o.number) + ' · ' + (o.type === "delivery" ? "🛵 Livraison" : "🛍️ Retrait") + '</b><span class="badge s-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + '</span></div>' +
+      '<div class="muted">' + (o.createdAt ? o.createdAt.toDate().toLocaleString("fr-FR") : "") + '</div>' +
+      '<p><b>' + esc(c.name) + '</b> · <a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a>' + (c.email ? '<br>' + esc(c.email) : '') + (c.address ? '<br>📍 ' + esc(c.address) : '') + '</p>' +
+      (o.items || []).map(i => '<div>' + i.qty + '× ' + esc(i.name) + (i.size ? ' (' + esc(i.size) + ')' : '') + (i.extras && i.extras.length ? '<div class="muted">+ ' + esc(i.extras.join(", ")) + '</div>' : '') + (i.note ? '<div class="muted">«&nbsp;' + esc(i.note) + '&nbsp;»</div>' : '') + '</div>').join("") +
+      '<p><b>Total ' + money(o.total) + '</b> <span class="muted">(sous-total ' + money(o.subtotal) + ', livraison ' + money(o.fee) + ', taxe ' + money(o.tax) + ')</span></p><div class="gap">' +
+      (o.status === "new" ? '<button class="btn sm gr" onclick="setStatus(\'' + o.id + '\',\'preparing\')">Accepter</button>' : '') +
+      (o.status === "preparing" ? '<button class="btn sm" onclick="setStatus(\'' + o.id + '\',\'ready\')">Prête</button>' : '') +
+      (o.status === "ready" ? '<button class="btn sm gr" onclick="setStatus(\'' + o.id + '\',\'completed\')">Terminée</button>' : '') +
+      (["new", "preparing", "ready"].includes(o.status) ? '<button class="btn sm sec" onclick="setStatus(\'' + o.id + '\',\'cancelled\')">Annuler</button>' : '') + '</div></div>';
+  });
+  return h;
+}
+window.ordersFilter = "active"; Object.defineProperty(window, "ordersFilter", { get: () => ordersFilter, set: v => ordersFilter = v });
+window.view = view;
+window.setStatus = (id, status) => updateDoc(doc(db, "restaurants", user.uid, "orders", id), { status });
+
+/* ---------- Menu ---------- */
+function menuView() {
+  const cats = R.categories || [];
+  let h = '<div class="row"><h2 style="margin:0">Gérer le menu</h2><button class="btn" onclick="editItem()">+ Ajouter un plat</button></div><br>';
+  h += '<div class="card"><b>Catégories</b>' + cats.map((c, i) => '<div class="row" style="padding:6px 0"><span>' + esc(c) + '</span><span class="gap"><button class="btn sm dk" onclick="moveCat(' + i + ',-1)">▲</button><button class="btn sm dk" onclick="moveCat(' + i + ',1)">▼</button><button class="btn sm sec" onclick="delCat(' + i + ')">✕</button></span></div>').join("") +
+    '<div class="row"><input id="nc" placeholder="Nom de la nouvelle catégorie" style="margin:8px 0"><button class="btn sm" onclick="addCat()">Ajouter</button></div></div>';
+  const known = new Set(cats);
+  const groups = cats.map(c => [c, items.filter(x => x.category === c)]);
+  const other = items.filter(x => !known.has(x.category));
+  if (other.length) groups.push(["Autres", other]);
+  groups.forEach(([c, list]) => {
+    h += '<h3>' + esc(c) + '</h3>';
+    if (!list.length) h += '<div class="muted">Aucun plat.</div>';
+    list.forEach(x => {
+      h += '<div class="card row"><div class="row" style="gap:10px;min-width:0">' + (x.image ? '<img class="thumb" src="' + esc(x.image) + '">' : '<div class="thumb">🍽️</div>') +
+        '<div style="min-width:0"><b>' + esc(x.name) + '</b><div class="muted">' + (x.sizes && x.sizes.length ? "À partir de " + money(Math.min(...x.sizes.map(s => s.price))) : money(x.price)) + '</div></div></div>' +
+        '<div class="gap" style="text-align:right"><label style="font-weight:400"><input type="checkbox" ' + (x.available !== false ? "checked" : "") + ' onchange="toggleItem(\'' + x.id + '\',this.checked)">Disponible</label><br>' +
+        '<button class="btn sm" onclick="editItem(\'' + x.id + '\')">Modifier</button><button class="btn sm sec" onclick="delItem(\'' + x.id + '\')">Supprimer</button></div></div>';
+    });
+  });
+  return h;
+}
+const saveR = patch => updateDoc(doc(db, "restaurants", user.uid), patch);
+window.addCat = async () => {
+  const n = $("nc").value.trim(); if (!n) return;
+  if ((R.categories || []).includes(n)) return alert("Cette catégorie existe déjà.");
+  await saveR({ categories: [...(R.categories || []), n] });
+};
+window.moveCat = async (i, d) => {
+  const a = [...R.categories], j = i + d; if (j < 0 || j >= a.length) return;
+  [a[i], a[j]] = [a[j], a[i]]; await saveR({ categories: a });
+};
+window.delCat = async i => {
+  const c = R.categories[i];
+  if (items.some(x => x.category === c)) return alert("Déplacez ou supprimez d’abord les plats de cette catégorie.");
+  if (!confirm("Supprimer la catégorie " + c + " ?")) return;
+  const a = [...R.categories]; a.splice(i, 1); await saveR({ categories: a });
+};
+window.toggleItem = (id, v) => updateDoc(doc(db, "restaurants", user.uid, "items", id), { available: v });
+window.delItem = async id => { if (confirm("Supprimer ce plat ?")) await deleteDoc(doc(db, "restaurants", user.uid, "items", id)); };
+
+const optsToText = a => (a || []).map(o => o.name + ": " + Math.round(Number(o.price))).join("\n");
+const textToOpts = t => t.split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+  const i = l.lastIndexOf(":");
+  if (i < 0) return { name: l, price: 0 };
+  return { name: l.slice(0, i).trim(), price: Math.max(0, parseFloat(l.slice(i + 1)) || 0) };
+});
+window.editItem = id => {
+  const x = id ? items.find(i => i.id === id) : { name: "", description: "", price: "", category: (R.categories || [])[0] || "", sizes: [], extras: [], image: "", available: true };
+  tmp.item = null; tmp.itemId = id || null; tmp.itemImg = x.image || "";
+  $("modal").innerHTML = '<div class="back"><div class="sheet"><h3>' + (id ? "Modifier le plat" : "Ajouter un plat") + '</h3>' +
+    '<label>Nom</label><input id="in" value="' + esc(x.name) + '">' +
+    '<label>Description</label><textarea id="id" rows="2">' + esc(x.description) + '</textarea>' +
+    '<label>Prix (FCFA) — utilisé s’il n’y a pas de tailles</label><input id="ip" type="number" step="1" min="0" value="' + esc(x.price) + '">' +
+    '<label>Catégorie</label><select id="ic">' + (R.categories || []).map(c => '<option ' + (c === x.category ? "selected" : "") + '>' + esc(c) + '</option>').join("") + '</select>' +
+    '<label>Tailles (facultatif) — une par ligne, prix complet : <i>Demi-poulet: 4500</i></label><textarea id="is" rows="3">' + esc(optsToText(x.sizes)) + '</textarea>' +
+    '<label>Suppléments (facultatif) — un par ligne, prix ajouté : <i>Alloco: 500</i></label><textarea id="ix" rows="3">' + esc(optsToText(x.extras)) + '</textarea>' +
+    '<label>Photo</label><img id="ipv" class="preview" ' + (x.image ? 'src="' + esc(x.image) + '"' : 'style="display:none"') + '>' +
+    '<input type="file" accept="image/*" onchange="imgPicked(this,\'itemImg\',700,0.7,\'ipv\')">' +
+    '<label><input type="checkbox" id="ia" ' + (x.available !== false ? "checked" : "") + '>Disponible</label><br><br>' +
+    '<div class="row"><button class="btn sec" onclick="closeM()">Annuler</button><button class="btn" onclick="saveItem()">Enregistrer</button></div></div></div>';
+};
+window.closeM = () => { $("modal").innerHTML = ""; if (tab === "menu") view(); };
+window.saveItem = async () => {
+  const name = $("in").value.trim(); if (!name) return alert("Veuillez entrer un nom.");
+  const sizes = textToOpts($("is").value);
+  const price = parseFloat($("ip").value);
+  if (!sizes.length && !(price >= 0)) return alert("Veuillez entrer un prix.");
+  const data = {
+    name, description: $("id").value.trim(), price: price || 0, category: $("ic").value,
+    sizes, extras: textToOpts($("ix").value), image: tmp.itemImg || "", available: $("ia").checked
+  };
+  try {
+    if (tmp.itemId) await updateDoc(doc(db, "restaurants", user.uid, "items", tmp.itemId), data);
+    else await addDoc(collection(db, "restaurants", user.uid, "items"), data);
+    closeM();
+  } catch (e) { alert("Enregistrement impossible : " + e.message); }
+};
+
+/* ---------- Informations ---------- */
+function infoView() {
+  return '<h2>Informations du restaurant</h2><div class="card">' +
+    '<label>Nom du restaurant</label><input id="rn" value="' + esc(R.name) + '">' +
+    '<label>Numéro de téléphone</label><input id="rp" type="tel" value="' + esc(R.phone) + '" placeholder="+228 90 00 00 00">' +
+    '<label>E-mail</label><input id="re" type="email" value="' + esc(R.email) + '">' +
+    '<label>Adresse</label><input id="ra" value="' + esc(R.address) + '">' +
+    '<label>Description</label><textarea id="rd" rows="3">' + esc(R.description) + '</textarea>' +
+    '<label>Couleur de la marque</label><input id="rc" type="color" value="' + esc(R.primary || "#c8102e") + '" style="height:46px">' +
+    '<label>Logo</label><img id="lgp" class="preview" ' + (R.logo ? 'src="' + esc(R.logo) + '"' : 'style="display:none"') + '><input type="file" accept="image/*" onchange="imgPicked(this,\'logo\',240,0.8,\'lgp\')">' +
+    '<label>Photo de couverture</label><img id="cvp" class="preview" ' + (R.cover ? 'src="' + esc(R.cover) + '"' : 'style="display:none"') + '><input type="file" accept="image/*" onchange="imgPicked(this,\'cover\',1000,0.65,\'cvp\')">' +
+    '<button class="btn" style="width:100%" onclick="saveInfo()">Enregistrer</button></div>';
+}
+window.saveInfo = async () => {
+  const p = { name: $("rn").value.trim() || "Mon restaurant", phone: $("rp").value.trim(), email: $("re").value.trim(), address: $("ra").value.trim(), description: $("rd").value.trim(), primary: $("rc").value };
+  if (tmp.logo) p.logo = tmp.logo;
+  if (tmp.cover) p.cover = tmp.cover;
+  try { await saveR(p); tmp = {}; alert("Enregistré. Votre page publique est à jour."); } catch (e) { alert("Enregistrement impossible : " + e.message); }
+};
+
+/* ---------- Horaires ---------- */
+function hoursView() {
+  const H = R.hours || {};
+  return '<h2>Horaires d’ouverture</h2><div class="card">' + DAYS.map(([k, n]) => {
+    const x = H[k] || { open: "10:00", close: "22:00", closed: false };
+    return '<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><div class="row"><b>' + n + '</b><label style="font-weight:400"><input type="checkbox" id="hc_' + k + '" ' + (x.closed ? "checked" : "") + '>Fermé</label></div>' +
+      '<div class="grid"><input type="time" id="ho_' + k + '" value="' + esc(x.open) + '"><input type="time" id="hx_' + k + '" value="' + esc(x.close) + '"></div></div>';
+  }).join("") + '<br><button class="btn" style="width:100%" onclick="saveHours()">Enregistrer</button></div>';
+}
+window.saveHours = async () => {
+  const hours = {}; DAYS.forEach(([k]) => hours[k] = { open: $("ho_" + k).value, close: $("hx_" + k).value, closed: $("hc_" + k).checked });
+  try { await saveR({ hours }); alert("Enregistré."); } catch (e) { alert(e.message); }
+};
+
+/* ---------- Parametres ---------- */
+function settingsView() {
+  const S = { accepting: true, pickup: true, delivery: true, deliveryFee: 0, taxRate: 0, minOrder: 0, ...(R.settings || {}) };
+  return '<h2>Paramètres</h2><div class="card">' +
+    '<label><input type="checkbox" id="sa" ' + (S.accepting ? "checked" : "") + '>Accepter les commandes en ligne</label><br><br>' +
+    '<label><input type="checkbox" id="sp" ' + (S.pickup ? "checked" : "") + '>Retrait sur place disponible</label><br><br>' +
+    '<label><input type="checkbox" id="sd" ' + (S.delivery ? "checked" : "") + '>Livraison disponible</label><br><br>' +
+    '<label>Frais de livraison (FCFA)</label><input id="sf" type="number" step="1" min="0" value="' + S.deliveryFee + '">' +
+    '<label>Taxe (%)</label><input id="st" type="number" step="0.01" min="0" value="' + S.taxRate + '">' +
+    '<label>Commande minimum (FCFA)</label><input id="sm" type="number" step="1" min="0" value="' + S.minOrder + '">' +
+    '<button class="btn" style="width:100%" onclick="saveSettings()">Enregistrer</button></div>' +
+    '<div class="card muted">Le paiement en ligne (Mobile Money) n’est pas encore activé. Pour l’instant, le client paie directement au restaurant.</div>';
+}
+window.saveSettings = async () => {
+  const settings = { accepting: $("sa").checked, pickup: $("sp").checked, delivery: $("sd").checked, deliveryFee: parseFloat($("sf").value) || 0, taxRate: parseFloat($("st").value) || 0, minOrder: parseFloat($("sm").value) || 0 };
+  if (!settings.pickup && !settings.delivery) return alert("Activez au moins le retrait ou la livraison.");
+  try { await saveR({ settings }); alert("Enregistré."); } catch (e) { alert(e.message); }
+};
+</script>
+</body>
+  </html>
