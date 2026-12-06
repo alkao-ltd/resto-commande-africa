@@ -36,7 +36,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, signOut }
 import { collection, getDocs, getDoc, setDoc, doc, updateDoc, Timestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const ADMIN_UID = "FaQEoCRF99eag6xcal35qz1zPdr1";
+const ADMIN_UID = "HY3dsORVthNynbAKfAxsDrkS9bt2";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KIND = { trial: "Essai", active: "Actif", expired: "Expiré", suspended: "Suspendu", legacy: "Sans limite" };
@@ -157,4 +157,4 @@ window.sus = async id => {
 };
 </script>
 </body>
-</html>
+  </html>
