@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Commande en ligne pour restaurants et maquis en Afrique | Resto Commande Africa</title>
+<meta name="description" content="Recevez les commandes de votre restaurant ou maquis en ligne : retrait ou livraison, lien de commande à vous, tableau de bord des commandes, menu modifiable par vous-même. Essai gratuit de 7 jours.">
+<meta name="keywords" content="commande en ligne restaurant, logiciel restaurant, maquis, menu en ligne, livraison repas, Togo, Bénin, Côte d'Ivoire, Sénégal, Cameroun, Afrique francophone">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://alkao-ltd.github.io/resto-commande-africa/commande-en-ligne.html">
+<link rel="manifest" href="manifeste.json">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#222;line-height:1.5}
+header{background:#c8102e;color:#fff;text-align:center;padding:40px 16px}
+h1{margin:0 0 10px;font-size:28px}h2{color:#c8102e}
+main{max-width:700px;margin:auto;padding:16px}
+li{margin:6px 0}
+.btn{display:block;text-align:center;background:#c8102e;color:#fff;text-decoration:none;font-weight:bold;padding:14px;border-radius:8px;margin:16px 0}
+.plans{display:flex;gap:12px;flex-wrap:wrap}
+.plan{flex:1;min-width:220px;border:2px solid #eee;border-radius:12px;padding:16px;text-align:center}
+.plan b{display:block;font-size:24px;color:#c8102e}
+footer{text-align:center;color:#777;padding:20px;font-size:13px}
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Service","name":"Système de commande en ligne pour restaurants et maquis","description":"Site de commande en ligne pour restaurants, maquis et fast-foods : retrait, livraison et tableau de bord pour le restaurateur.","provider":{"@type":"Organization","name":"Resto Commande Africa"},"areaServed":["Togo","Bénin","Côte d'Ivoire","Sénégal","Cameroun"]}
+</script>
+</head>
+<body>
+<header>
+<h1>Recevez les commandes de votre restaurant en ligne</h1>
+<p>Votre menu, votre lien de commande, vos commandes sur votre téléphone.</p>
+</header>
+<main>
+<a class="btn" href="admin.html">Commencer l’essai gratuit de 7 jours</a>
+<p style="text-align:center;margin-top:-6px;color:#666">Sans carte bancaire. Prêt en quelques minutes.</p>
+
+<h2>Ce que vous obtenez</h2>
+<ul>
+<li>Menu en ligne avec photos et prix en FCFA</li>
+<li>Retrait sur place ou livraison, avec vos frais de livraison</li>
+<li>Panier avec tailles, suppléments et instructions spéciales</li>
+<li>Tableau de bord : vous voyez les nouvelles commandes tout de suite</li>
+<li>Vous modifiez vous-même vos prix, vos plats, votre numéro et vos horaires</li>
+<li>Votre propre lien de commande, à partager sur WhatsApp, Facebook et Instagram</li>
+<li>Fonctionne sur téléphone, tablette et ordinateur</li>
+</ul>
+
+<h2>Comment ça marche</h2>
+<ol>
+<li>Créez votre compte gratuit.</li>
+<li>Ajoutez votre menu, votre logo et vos coordonnées.</li>
+<li>Partagez votre lien de commande et recevez vos premières commandes.</li>
+</ol>
+
+<h2>Tarifs</h2>
+<p>7 jours gratuits. Ensuite, choisissez une formule. Sans engagement : si vous ne renouvelez pas, c’est terminé.</p>
+<div class="plans" id="plans"><div class="plan">Les tarifs s’affichent dans votre espace restaurateur.</div></div>
+<p>Payez en toute sécurité par Mobile Money, recevez votre code de licence et activez-le depuis votre tableau de bord. Aucun appel nécessaire.</p>
+<a class="btn" href="admin.html">Commencer l’essai gratuit</a>
+</main>
+<footer>&copy; Resto Commande Africa</footer>
+
+<script type="module">
+import { db } from "./firebase.js";
+import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const fmt = n => Math.round(Number(n || 0)).toLocaleString("fr-FR") + " FCFA";
+try {
+  const s = await getDoc(doc(db, "config", "pricing"));
+  const p = s.exists() ? s.data() : null;
+  if (p && p.price1 && p.price3) {
+    document.getElementById("plans").innerHTML =
+      '<div class="plan"><b>' + fmt(p.price1) + '</b>1 mois</div>' +
+      '<div class="plan"><b>' + fmt(p.price3) + '</b>3 mois<br><small>Meilleur prix</small></div>';
+  }
+} catch (e) {}
+</script>
+</body>
+  </html>
