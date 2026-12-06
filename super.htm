@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panneau patron | RESTO COMMANDE AFRICA</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#222">
+<style>
+:root{--p:#c8102e;--bd:#e3ddd2;--mut:#6b6b6b}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f4f1ec;color:#1f1f1f}
+.top{background:#222;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+.wrap{max-width:900px;margin:0 auto;padding:12px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{border:0;border-radius:10px;padding:9px 12px;font:inherit;font-weight:600;background:var(--p);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.gr{background:#2e7d32}.btn.dk{background:#555}.btn.sec{background:#fff;color:var(--p);border:2px solid var(--p)}
+input{width:100%;padding:11px;border:1px solid #cfc8bd;border-radius:10px;font:inherit;margin:4px 0 10px}
+label{font-weight:600;font-size:14px}
+.muted{color:var(--mut);font-size:13px;word-break:break-all}
+.badge{padding:3px 9px;border-radius:12px;font-size:12px;font-weight:700;color:#fff}
+.b-trial{background:#f57c00}.b-active{background:#2e7d32}.b-expired,.b-suspended{background:#d32f2f}.b-legacy{background:#777}
+.gap>*{margin:6px 6px 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:12px}
+.stat{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:12px;text-align:center}
+.stat b{display:block;font-size:24px;color:var(--p)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import { auth, db } from "./firebase.js";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { collection, getDocs, getDoc, setDoc, doc, updateDoc, Timestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const ADMIN_UID = "FaQEoCRF99eag6xcal35qz1zPdr1";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const KIND = { trial: "Essai", active: "Actif", expired: "Expiré", suspended: "Suspendu", legacy: "Sans limite" };
+let list = [], q = "", PR = {}, prErr = "";
+
+function loginScreen(msg) {
+  $("root").innerHTML = '<div class="wrap" style="max-width:380px;margin-top:40px"><div class="card"><h2>Panneau patron</h2>' +
+    '<input id="em" type="email" placeholder="E-mail" autocomplete="email"><input id="pw" type="password" placeholder="Mot de passe" autocomplete="current-password">' +
+    '<div style="color:#b00020;min-height:18px">' + esc(msg || "") + '</div><button class="btn" style="width:100%" onclick="doLogin()">Se connecter</button></div></div>';
+}
+window.doLogin = async () => {
+  try { await signInWithEmailAndPassword(auth, $("em").value.trim(), $("pw").value); }
+  catch (e) { loginScreen("E-mail ou mot de passe incorrect."); }
+};
+window.logout = () => signOut(auth);
+
+onAuthStateChanged(auth, async u => {
+  if (!u) return loginScreen();
+  if (u.uid !== ADMIN_UID) {
+    $("root").innerHTML = '<div class="wrap"><div class="card"><h3>Accès refusé</h3><p class="muted">Votre identifiant : ' + esc(u.uid) + '</p><button class="btn dk" onclick="logout()">Se déconnecter</button></div></div>';
+    return;
+  }
+  await load();
+});
+
+async function fetchList() {
+  const s = await getDocs(collection(db, "restaurants"));
+  list = s.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+async function load() {
+  $("root").innerHTML = '<div class="wrap">Chargement…</div>';
+  await fetchList();
+  prErr = "";
+  try { const p = await getDoc(doc(db, "config", "pricing")); PR = p.exists() ? p.data() : {}; }
+  catch (e) { PR = {}; prErr = e.message; }
+  shell(); draw();
+}
+async function refresh() { await fetchList(); draw(); }
+
+function info(r) {
+  const s = r.sub;
+  if (!s || !s.expiresAt) return { k: "legacy", label: "Sans limite (ancien compte)", left: null };
+  const ms = s.expiresAt.toMillis(), left = ms - Date.now();
+  const date = new Date(ms).toLocaleDateString("fr-FR");
+  if (s.status === "suspended") return { k: "suspended", label: "Suspendu", left: -1 };
+  if (left <= 0) return { k: "expired", label: "Expiré le " + date, left: -1 };
+  const days = Math.ceil(left / 86400000);
+  return { k: s.status === "trial" ? "trial" : "active", label: (s.status === "trial" ? "Essai" : "Actif") + " · " + days + " jour(s) restant(s) · jusqu’au " + date, left: days };
+}
+
+function shell() {
+  $("root").innerHTML = '<div class="top"><b>Panneau patron</b><button class="btn dk" onclick="logout()">Se déconnecter</button></div><div class="wrap">' +
+    '<div class="card"><b>Tarifs de l’abonnement</b>' +
+    '<p class="muted">Ces prix et ces liens s’affichent chez les restaurateurs, dans l’onglet Abonnement. Changez-les ici quand vous voulez.</p>' +
+    (prErr ? '<p style="color:#b00020">Lecture impossible : ' + esc(prErr) + '</p>' : '') +
+    '<label>Prix pour 1 mois (FCFA)</label><input id="p1" type="number" step="1" min="0" placeholder="Prix en FCFA" value="' + esc(PR.price1 || "") + '">' +
+    '<label>Lien d’achat Chariow — 1 mois</label><input id="u1" type="url" placeholder="https://…" value="' + esc(PR.buy1 || "") + '">' +
+    '<label>Prix pour 3 mois (FCFA)</label><input id="p3" type="number" step="1" min="0" placeholder="Prix en FCFA" value="' + esc(PR.price3 || "") + '">' +
+    '<label>Lien d’achat Chariow — 3 mois</label><input id="u3" type="url" placeholder="https://…" value="' + esc(PR.buy3 || "") + '">' +
+    '<button class="btn gr" style="width:100%" onclick="savePricing()">Enregistrer les tarifs</button></div>' +
+    '<div id="stats"></div>' +
+    '<input id="srch" placeholder="Rechercher par nom, e-mail ou identifiant" oninput="q=this.value;draw()">' +
+    '<div id="list"></div></div>';
+}
+
+function draw() {
+  if (!$("list")) return;
+  const rows = list.map(r => ({ r, i: info(r) }));
+  const cnt = k => rows.filter(x => x.i.k === k).length;
+  const f = q.toLowerCase();
+  const shown = rows.filter(x => !f || ((x.r.name || "") + " " + (x.r.email || "") + " " + x.r.id).toLowerCase().includes(f));
+  $("stats").innerHTML = '<div class="grid"><div class="stat"><b>' + rows.length + '</b>Restaurants</div><div class="stat"><b>' + cnt("active") + '</b>Actifs</div><div class="stat"><b>' + cnt("trial") + '</b>En essai</div><div class="stat"><b>' + (cnt("expired") + cnt("suspended")) + '</b>Expirés</div></div>';
+  let h = "";
+  shown.forEach(({ r, i }) => {
+    h += '<div class="card"><div class="row"><b>' + esc(r.name || "(sans nom)") + '</b><span class="badge b-' + i.k + '">' + esc(KIND[i.k]) + '</span></div>' +
+      '<div class="muted">' + esc(r.email || "") + '<br>' + esc(r.id) + '</div><p>' + esc(i.label) + '</p><div class="gap">' +
+      '<button class="btn gr" onclick="ext(\'' + r.id + '\',1)">+1 mois</button>' +
+      '<button class="btn gr" onclick="ext(\'' + r.id + '\',3)">+3 mois</button>' +
+      '<button class="btn sec" onclick="sus(\'' + r.id + '\')">Suspendre</button>' +
+      '<a class="btn dk" target="_blank" href="index.html?r=' + esc(r.id) + '">Ouvrir la page</a></div></div>';
+  });
+  $("list").innerHTML = h || '<div class="card muted">Aucun restaurant.</div>';
+}
+Object.defineProperty(window, "q", { get: () => q, set: v => q = v });
+window.draw = draw;
+
+window.savePricing = async () => {
+  const p = {
+    price1: Math.round(parseFloat($("p1").value) || 0),
+    price3: Math.round(parseFloat($("p3").value) || 0),
+    buy1: $("u1").value.trim(),
+    buy3: $("u3").value.trim()
+  };
+  if (!(p.price1 > 0) || !(p.price3 > 0)) return alert("Entrez les deux prix.");
+  try { await setDoc(doc(db, "config", "pricing"), p); PR = p; alert("Tarifs enregistrés."); }
+  catch (e) { alert("Erreur : " + e.message); }
+};
+
+window.ext = async (id, months) => {
+  const r = list.find(x => x.id === id);
+  if (!confirm("Ajouter " + months + " mois à " + (r.name || id) + " ?")) return;
+  const cur = r.sub && r.sub.expiresAt ? r.sub.expiresAt.toMillis() : 0;
+  const keep = r.sub && r.sub.status !== "suspended" && cur > Date.now();
+  const d = new Date(keep ? cur : Date.now());
+  d.setMonth(d.getMonth() + months);
+  try {
+    await updateDoc(doc(db, "restaurants", id), { sub: { status: "active", plan: months + "m", expiresAt: Timestamp.fromDate(d) } });
+    await refresh();
+  } catch (e) { alert("Erreur : " + e.message); }
+};
+window.sus = async id => {
+  const r = list.find(x => x.id === id);
+  if (!confirm("Suspendre " + (r.name || id) + " ?")) return;
+  try {
+    await updateDoc(doc(db, "restaurants", id), { sub: { status: "suspended", plan: (r.sub && r.sub.plan) || "", expiresAt: Timestamp.fromMillis(Date.now() - 1000) } });
+    await refresh();
+  } catch (e) { alert("Erreur : " + e.message); }
+};
+</script>
+</body>
+</html>
