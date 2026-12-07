@@ -1,6 +1,6 @@
 {
   "name": "RESTO COMMANDE AFRICA",
-  "short_name": "Resto",
+  "short_name": "Resto Africa",
   "start_url": "./admin.html",
   "scope": "./",
   "display": "standalone",
