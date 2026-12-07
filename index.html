@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Commander en ligne | RESTO COMMANDE AFRICA</title>
+<title>Commander en ligne | RESTO AFRICA</title>
 <meta name="description" content="Commandez en ligne : retrait sur place ou livraison.">
 <meta name="theme-color" content="#c8102e">
 <style>
@@ -82,7 +82,7 @@ const expired = () => {
 const set = () => ({ accepting: true, pickup: true, delivery: true, deliveryFee: 0, taxRate: 0, minOrder: 0, ...(R.settings || {}) });
 
 if (!rid) {
-  $("app").innerHTML = '<div class="center"><h1>🍽️ RESTO COMMANDE AFRICA</h1><p>Ouvrez le lien de votre restaurant pour commander en ligne.</p></div>';
+  $("app").innerHTML = '<div class="center"><h1>🍽️ RESTO AFRICA</h1><p>Ouvrez le lien de votre restaurant pour commander en ligne.</p></div>';
 } else {
   onSnapshot(doc(db, "restaurants", rid), s => {
     R = s.exists() ? s.data() : "none";
@@ -139,7 +139,7 @@ function render() {
     });
   });
   if (!cats.length) h += '<div class="center muted">Le menu arrive bientôt.</div>';
-  h += '<footer>Propulsé par RESTO COMMANDE AFRICA</footer>';
+  h += '<footer>Propulsé par RESTO AFRICA</footer>';
   const n = cart.reduce((a, l) => a + l.qty, 0);
   if (n) h += '<div class="bar"><button class="btn pri full" onclick="openCart()">Voir le panier (' + n + ') · ' + money(sub()) + '</button></div>';
   app.innerHTML = h;
