@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Order Online | RESTO COMMANDE</title>
-<meta name="description" content="Order online for pickup or delivery.">
+<title>Commander en ligne | RESTO COMMANDE AFRICA</title>
+<meta name="description" content="Commandez en ligne : retrait sur place ou livraison.">
 <meta name="theme-color" content="#c8102e">
 <style>
 :root{--p:#c8102e;--bg:#faf7f2;--card:#fff;--tx:#1f1f1f;--mut:#6b6b6b;--bd:#e8e2d9}
@@ -55,7 +55,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
 <link rel="stylesheet" href="desktop.css">
 </head>
 <body>
-<div class="wrap" id="app"><div class="center">Loading…</div></div>
+<div class="wrap" id="app"><div class="center">Chargement…</div></div>
 <div id="modal"></div>
 
 <script type="module">
@@ -68,10 +68,10 @@ let R = null, items = [], cart = [], mode = "pickup", sel = null;
 try { cart = JSON.parse(localStorage.getItem("cart_" + rid) || "[]"); } catch (e) {}
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const money = n => "$" + Number(n || 0).toFixed(2);
+const money = n => Math.round(Number(n || 0)).toLocaleString("fr-FR") + " FCFA";
 const $ = id => document.getElementById(id);
 const saveCart = () => { try { localStorage.setItem("cart_" + rid, JSON.stringify(cart)); } catch (e) {} };
-const EMOJI = { burger: "🍔", sandwich: "🥪", pizza: "🍕", side: "🍟", dessert: "🍰", drink: "🥤" };
+const EMOJI = { burger: "🍔", sandwich: "🥪", pizza: "🍕", poulet: "🍗", grillade: "🍖", brochette: "🍢", poisson: "🐟", riz: "🍚", plat: "🍲", sauce: "🍲", accompagnement: "🍟", salade: "🥗", dessert: "🍰", boisson: "🥤", jus: "🧃", "bière": "🍺", biere: "🍺" };
 const emo = c => { c = (c || "").toLowerCase(); for (const k in EMOJI) if (c.includes(k)) return EMOJI[k]; return "🍽️"; };
 const expired = () => {
   const s = R && R.sub;
@@ -82,13 +82,13 @@ const expired = () => {
 const set = () => ({ accepting: true, pickup: true, delivery: true, deliveryFee: 0, taxRate: 0, minOrder: 0, ...(R.settings || {}) });
 
 if (!rid) {
-  $("app").innerHTML = '<div class="center"><h1>🍔 RESTO COMMANDE</h1><p>Open your restaurant\'s link to order online.</p></div>';
+  $("app").innerHTML = '<div class="center"><h1>🍽️ RESTO COMMANDE AFRICA</h1><p>Ouvrez le lien de votre restaurant pour commander en ligne.</p></div>';
 } else {
   onSnapshot(doc(db, "restaurants", rid), s => {
     R = s.exists() ? s.data() : "none";
     if (R !== "none") {
       document.documentElement.style.setProperty("--p", R.primary || "#c8102e");
-      document.title = (R.name || "Restaurant") + " | Order Online";
+      document.title = (R.name || "Restaurant") + " | Commander en ligne";
       seo();
     }
     render();
@@ -104,58 +104,58 @@ function seo() {
   if (!el) { el = document.createElement("script"); el.id = "ld"; el.type = "application/ld+json"; document.head.appendChild(el); }
   el.textContent = JSON.stringify({
     "@context": "https://schema.org", "@type": "Restaurant", name: R.name || "", telephone: R.phone || "",
-    address: R.address || "", description: R.description || "", image: R.cover || undefined, servesCuisine: "American"
+    address: R.address || "", description: R.description || "", image: R.cover || undefined, servesCuisine: "Africaine"
   });
 }
 
 function render() {
   const app = $("app");
   if (R === null) return;
-  if (R === "none") { app.innerHTML = '<div class="center"><h2>Restaurant not found</h2></div>'; return; }
+  if (R === "none") { app.innerHTML = '<div class="center"><h2>Restaurant introuvable</h2></div>'; return; }
   if (expired()) {
-    app.innerHTML = '<div class="center"><h2>' + esc(R.name) + '</h2><p>Online ordering is temporarily unavailable.</p>' +
-      (R.phone ? '<p><a class="btn pri" href="tel:' + esc(R.phone) + '">📞 Call Restaurant</a></p>' : '') + '</div>';
+    app.innerHTML = '<div class="center"><h2>' + esc(R.name) + '</h2><p>La commande en ligne est temporairement indisponible.</p>' +
+      (R.phone ? '<p><a class="btn pri" href="tel:' + esc(R.phone) + '">📞 Appeler le restaurant</a></p>' : '') + '</div>';
     return;
   }
   const S = set();
   const cats = (R.categories || []).filter(c => items.some(i => i.category === c));
-  const tel = R.phone ? 'href="tel:' + esc(R.phone) + '"' : 'onclick="alert(\'Phone number not available\')"';
+  const tel = R.phone ? 'href="tel:' + esc(R.phone) + '"' : 'onclick="alert(\'Numéro de téléphone indisponible\')"';
   let h = '<div class="hero" style="' + (R.cover ? 'background-image:url(' + esc(R.cover) + ')' : '') + '"><div class="in">' +
     (R.logo ? '<img class="logo" src="' + esc(R.logo) + '" alt="logo">' : '') +
     '<h1>' + esc(R.name) + '</h1><p>' + esc(R.description) + '</p></div></div>';
-  if (S.accepting === false) h += '<div class="closed">We are not accepting online orders right now.</div>';
-  h += '<div class="actions"><a class="btn pri" ' + tel + '>📞 Call Restaurant</a>' +
-    '<a class="btn pri" href="#menu">Order Now</a>' +
-    '<a class="btn sec" href="#menu">View Menu</a>' +
-    '<button class="btn sec" onclick="openInfo()">Contact Us</button></div>';
+  if (S.accepting === false) h += '<div class="closed">Nous n\'acceptons pas les commandes en ligne pour le moment.</div>';
+  h += '<div class="actions"><a class="btn pri" ' + tel + '>📞 Appeler le restaurant</a>' +
+    '<a class="btn pri" href="#menu">Commander</a>' +
+    '<a class="btn sec" href="#menu">Voir le menu</a>' +
+    '<button class="btn sec" onclick="openInfo()">Nous contacter</button></div>';
   h += '<div class="tabs" id="menu">' + cats.map((c, i) => '<a href="#c' + i + '">' + esc(c) + '</a>').join("") + '</div>';
   cats.forEach((c, i) => {
     h += '<h2 id="c' + i + '">' + esc(c) + '</h2>';
     items.filter(x => x.category === c).forEach(x => {
       h += '<div class="item' + (x.available === false ? ' off' : '') + '" onclick="openItem(\'' + x.id + '\')">' +
         '<div class="t"><b>' + esc(x.name) + '</b><small>' + esc(x.description) + '</small>' +
-        '<span class="pr">' + (x.available === false ? 'Sold out' : ((x.sizes && x.sizes.length ? 'From ' : '') + money(x.sizes && x.sizes.length ? Math.min(...x.sizes.map(s => s.price)) : x.price))) + '</span></div>' +
+        '<span class="pr">' + (x.available === false ? 'Épuisé' : ((x.sizes && x.sizes.length ? 'À partir de ' : '') + money(x.sizes && x.sizes.length ? Math.min(...x.sizes.map(s => s.price)) : x.price))) + '</span></div>' +
         (x.image ? '<img class="thumb" src="' + esc(x.image) + '" alt="' + esc(x.name) + '">' : '<div class="thumb">' + emo(c) + '</div>') + '</div>';
     });
   });
-  if (!cats.length) h += '<div class="center muted">Menu coming soon.</div>';
-  h += '<footer>Powered by RESTO COMMANDE</footer>';
+  if (!cats.length) h += '<div class="center muted">Le menu arrive bientôt.</div>';
+  h += '<footer>Propulsé par RESTO COMMANDE AFRICA</footer>';
   const n = cart.reduce((a, l) => a + l.qty, 0);
-  if (n) h += '<div class="bar"><button class="btn pri full" onclick="openCart()">View Cart (' + n + ') · ' + money(sub()) + '</button></div>';
+  if (n) h += '<div class="bar"><button class="btn pri full" onclick="openCart()">Voir le panier (' + n + ') · ' + money(sub()) + '</button></div>';
   app.innerHTML = h;
 }
 
 const sub = () => cart.reduce((a, l) => a + l.unit * l.qty, 0);
 
 window.openInfo = () => {
-  const d = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
-  const hrs = R.hours ? d.map(([k, n]) => { const x = R.hours[k]; return '<div class="row"><span>' + n + '</span><span>' + (!x || x.closed ? 'Closed' : esc(x.open) + ' – ' + esc(x.close)) + '</span></div>'; }).join("") : "";
-  $("modal").innerHTML = '<div class="back" onclick="if(event.target===this)closeM()"><div class="sheet"><h3>Contact Us</h3>' +
+  const d = [["mon", "Lun"], ["tue", "Mar"], ["wed", "Mer"], ["thu", "Jeu"], ["fri", "Ven"], ["sat", "Sam"], ["sun", "Dim"]];
+  const hrs = R.hours ? d.map(([k, n]) => { const x = R.hours[k]; return '<div class="row"><span>' + n + '</span><span>' + (!x || x.closed ? 'Fermé' : esc(x.open) + ' – ' + esc(x.close)) + '</span></div>'; }).join("") : "";
+  $("modal").innerHTML = '<div class="back" onclick="if(event.target===this)closeM()"><div class="sheet"><h3>Nous contacter</h3>' +
     (R.phone ? '<p>📞 <a href="tel:' + esc(R.phone) + '">' + esc(R.phone) + '</a></p>' : '') +
     (R.email ? '<p>✉️ <a href="mailto:' + esc(R.email) + '">' + esc(R.email) + '</a></p>' : '') +
     (R.address ? '<p>📍 ' + esc(R.address) + '</p>' : '') +
-    (hrs ? '<h3>Opening Hours</h3>' + hrs : '') +
-    '<br><button class="btn sec full" onclick="closeM()">Close</button></div></div>';
+    (hrs ? '<h3>Horaires d\'ouverture</h3>' + hrs : '') +
+    '<br><button class="btn sec full" onclick="closeM()">Fermer</button></div></div>';
 };
 window.closeM = () => { $("modal").innerHTML = ""; };
 
@@ -177,14 +177,14 @@ function drawItem() {
     (it.image ? '<img src="' + esc(it.image) + '" style="width:100%;border-radius:12px;max-height:200px;object-fit:cover">' : '') +
     '<h3>' + esc(it.name) + '</h3><p class="muted">' + esc(it.description) + '</p>';
   if (it.sizes && it.sizes.length) {
-    h += '<b>Size</b>' + it.sizes.map((s, i) => '<label class="opt"><span><input type="radio" name="sz" style="width:auto;margin:0 8px 0 0" ' + (sel.size === i ? 'checked' : '') + ' onchange="selSize(' + i + ')">' + esc(s.name) + '</span><span>' + money(s.price) + '</span></label>').join("");
+    h += '<b>Taille</b>' + it.sizes.map((s, i) => '<label class="opt"><span><input type="radio" name="sz" style="width:auto;margin:0 8px 0 0" ' + (sel.size === i ? 'checked' : '') + ' onchange="selSize(' + i + ')">' + esc(s.name) + '</span><span>' + money(s.price) + '</span></label>').join("");
   }
   if (it.extras && it.extras.length) {
-    h += '<br><b>Extras</b>' + it.extras.map((s, i) => '<label class="opt"><span><input type="checkbox" style="width:auto;margin:0 8px 0 0" ' + (sel.extras.includes(i) ? 'checked' : '') + ' onchange="selExtra(' + i + ')">' + esc(s.name) + '</span><span>+' + money(s.price) + '</span></label>').join("");
+    h += '<br><b>Suppléments</b>' + it.extras.map((s, i) => '<label class="opt"><span><input type="checkbox" style="width:auto;margin:0 8px 0 0" ' + (sel.extras.includes(i) ? 'checked' : '') + ' onchange="selExtra(' + i + ')">' + esc(s.name) + '</span><span>+' + money(s.price) + '</span></label>').join("");
   }
-  h += '<br><b>Special instructions</b><textarea id="note" rows="2" placeholder="No onions, extra sauce…" oninput="sel_note(this.value)">' + esc(sel.note) + '</textarea>' +
+  h += '<br><b>Instructions spéciales</b><textarea id="note" rows="2" placeholder="Sans piment, plus de sauce…" oninput="sel_note(this.value)">' + esc(sel.note) + '</textarea>' +
     '<div class="row"><div class="qty"><button onclick="selQty(-1)">−</button><b>' + sel.qty + '</b><button onclick="selQty(1)">+</button></div>' +
-    '<button class="btn pri" onclick="addCart()">Add · ' + money(unitOf() * sel.qty) + '</button></div></div></div>';
+    '<button class="btn pri" onclick="addCart()">Ajouter · ' + money(unitOf() * sel.qty) + '</button></div></div></div>';
   $("modal").innerHTML = h;
 }
 window.selSize = i => { sel.size = i; drawItem(); };
@@ -210,25 +210,25 @@ window.openCart = () => {
   const fee = mode === "delivery" ? Number(S.deliveryFee) : 0;
   const tax = sub() * Number(S.taxRate) / 100;
   const total = sub() + fee + tax;
-  let h = '<div class="back" onclick="if(event.target===this)closeM()"><div class="sheet"><h3>Your Cart</h3>';
+  let h = '<div class="back" onclick="if(event.target===this)closeM()"><div class="sheet"><h3>Votre panier</h3>';
   cart.forEach((l, i) => {
     h += '<div class="row" style="padding:8px 0;border-bottom:1px solid var(--bd)"><div><b>' + esc(l.name) + '</b>' + (l.size ? ' <small>(' + esc(l.size) + ')</small>' : '') +
       (l.extras.length ? '<br><small class="muted">+ ' + esc(l.extras.join(", ")) + '</small>' : '') +
-      (l.note ? '<br><small class="muted">“' + esc(l.note) + '”</small>' : '') + '<br>' + money(l.unit * l.qty) + '</div>' +
+      (l.note ? '<br><small class="muted">«&nbsp;' + esc(l.note) + '&nbsp;»</small>' : '') + '<br>' + money(l.unit * l.qty) + '</div>' +
       '<div class="qty"><button onclick="cq(' + i + ',-1)">−</button><b>' + l.qty + '</b><button onclick="cq(' + i + ',1)">+</button></div></div>';
   });
-  h += '<br><div class="seg">' + (S.pickup ? '<button class="' + (mode === "pickup" ? "on" : "") + '" onclick="setMode(\'pickup\')">Pickup</button>' : '') +
-    (S.delivery ? '<button class="' + (mode === "delivery" ? "on" : "") + '" onclick="setMode(\'delivery\')">Delivery</button>' : '') + '</div>' +
-    '<input id="cn" placeholder="Your name" autocomplete="name" value="' + esc(localStorage.getItem("cn") || "") + '">' +
-    '<input id="cp" type="tel" placeholder="Phone number" autocomplete="tel" value="' + esc(localStorage.getItem("cp") || "") + '">' +
-    '<input id="ce" type="email" placeholder="Email (optional)" autocomplete="email">' +
-    (mode === "delivery" ? '<input id="ca" placeholder="Delivery address" autocomplete="street-address">' : '') +
-    '<div class="tot"><div><span>Subtotal</span><span>' + money(sub()) + '</span></div>' +
-    (mode === "delivery" ? '<div><span>Delivery fee</span><span>' + money(fee) + '</span></div>' : '') +
-    '<div><span>Tax</span><span>' + money(tax) + '</span></div>' +
+  h += '<br><div class="seg">' + (S.pickup ? '<button class="' + (mode === "pickup" ? "on" : "") + '" onclick="setMode(\'pickup\')">Retrait sur place</button>' : '') +
+    (S.delivery ? '<button class="' + (mode === "delivery" ? "on" : "") + '" onclick="setMode(\'delivery\')">Livraison</button>' : '') + '</div>' +
+    '<input id="cn" placeholder="Votre nom" autocomplete="name" value="' + esc(localStorage.getItem("cn") || "") + '">' +
+    '<input id="cp" type="tel" placeholder="Numéro de téléphone" autocomplete="tel" value="' + esc(localStorage.getItem("cp") || "") + '">' +
+    '<input id="ce" type="email" placeholder="E-mail (facultatif)" autocomplete="email">' +
+    (mode === "delivery" ? '<input id="ca" placeholder="Adresse de livraison" autocomplete="street-address">' : '') +
+    '<div class="tot"><div><span>Sous-total</span><span>' + money(sub()) + '</span></div>' +
+    (mode === "delivery" ? '<div><span>Frais de livraison</span><span>' + money(fee) + '</span></div>' : '') +
+    '<div><span>Taxe</span><span>' + money(tax) + '</span></div>' +
     '<div><b>Total</b><b>' + money(total) + '</b></div></div><br>' +
-    '<button class="btn pri full" id="pl" onclick="placeOrder()">Place Order · ' + money(total) + '</button>' +
-    '<p class="muted" style="font-size:12px;text-align:center">You pay the restaurant directly when you pick up or receive your order.</p></div></div>';
+    '<button class="btn pri full" id="pl" onclick="placeOrder()">Envoyer la commande · ' + money(total) + '</button>' +
+    '<p class="muted" style="font-size:12px;text-align:center">Vous payez directement au restaurant, au retrait ou à la livraison.</p></div></div>';
   $("modal").innerHTML = h;
 };
 window.cq = (i, d) => { cart[i].qty += d; if (cart[i].qty <= 0) cart.splice(i, 1); saveCart(); openCart(); render(); };
@@ -238,30 +238,30 @@ window.placeOrder = async () => {
   const S = set();
   const name = $("cn").value.trim(), phone = $("cp").value.trim(), email = $("ce").value.trim();
   const addr = mode === "delivery" ? $("ca").value.trim() : "";
-  if (S.accepting === false) return alert("Sorry, online ordering is currently closed.");
-  if (!name || !phone) return alert("Please enter your name and phone number.");
-  if (mode === "delivery" && !addr) return alert("Please enter your delivery address.");
-  if (sub() < Number(S.minOrder || 0)) return alert("Minimum order is " + money(S.minOrder));
+  if (S.accepting === false) return alert("Désolé, la commande en ligne est actuellement fermée.");
+  if (!name || !phone) return alert("Veuillez entrer votre nom et votre numéro de téléphone.");
+  if (mode === "delivery" && !addr) return alert("Veuillez entrer votre adresse de livraison.");
+  if (sub() < Number(S.minOrder || 0)) return alert("La commande minimum est de " + money(S.minOrder));
   const fee = mode === "delivery" ? Number(S.deliveryFee) : 0;
-  const tax = +(sub() * Number(S.taxRate) / 100).toFixed(2);
-  const total = +(sub() + fee + tax).toFixed(2);
+  const tax = Math.round(sub() * Number(S.taxRate) / 100);
+  const total = Math.round(sub() + fee + tax);
   const number = String(Date.now()).slice(-6);
-  $("pl").disabled = true; $("pl").textContent = "Sending…";
+  $("pl").disabled = true; $("pl").textContent = "Envoi…";
   try {
     await addDoc(collection(db, "restaurants", rid, "orders"), {
       number, status: "new", type: mode, createdAt: serverTimestamp(),
       customer: { name, phone, email, address: addr },
       items: cart.map(l => ({ name: l.name, size: l.size, extras: l.extras, qty: l.qty, unit: l.unit, note: l.note })),
-      subtotal: +sub().toFixed(2), fee, tax, total, paid: false
+      subtotal: Math.round(sub()), fee, tax, total, paid: false
     });
     localStorage.setItem("cn", name); localStorage.setItem("cp", phone);
     cart = []; saveCart(); render();
-    $("modal").innerHTML = '<div class="back"><div class="sheet center"><h1>✅</h1><h3>Order sent!</h3><p>Your order number is <b>#' + number + '</b>.<br>' + esc(R.name) + ' will start preparing it.</p>' +
-      (R.phone ? '<p class="muted">Questions? Call ' + esc(R.phone) + '</p>' : '') +
-      '<button class="btn pri full" onclick="closeM()">Done</button></div></div>';
+    $("modal").innerHTML = '<div class="back"><div class="sheet center"><h1>✅</h1><h3>Commande envoyée !</h3><p>Votre numéro de commande est <b>#' + number + '</b>.<br>' + esc(R.name) + ' va commencer à la préparer.</p>' +
+      (R.phone ? '<p class="muted">Une question ? Appelez le ' + esc(R.phone) + '</p>' : '') +
+      '<button class="btn pri full" onclick="closeM()">Terminé</button></div></div>';
   } catch (e) {
-    alert("Could not send your order. Please try again or call the restaurant.");
-    $("pl").disabled = false; $("pl").textContent = "Place Order";
+    alert("Impossible d'envoyer votre commande. Réessayez ou appelez le restaurant.");
+    $("pl").disabled = false; $("pl").textContent = "Envoyer la commande";
   }
 };
 </script>
