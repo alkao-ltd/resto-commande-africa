@@ -35,6 +35,7 @@ label{font-weight:600;font-size:14px}
 .thumb{width:54px;height:54px;border-radius:10px;object-fit:cover;background:#f0ebe3;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
 .badge{padding:3px 9px;border-radius:12px;font-size:12px;font-weight:700;color:#fff}
 .s-new{background:#d32f2f}.s-preparing{background:#f57c00}.s-ready{background:#1976d2}.s-completed{background:#2e7d32}.s-cancelled{background:#777}
+.b-trial{background:#f57c00}.b-active{background:#2e7d32}.b-expired,.b-suspended{background:#d32f2f}.b-legacy{background:#777}
 .back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#fff;width:100%;max-width:560px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px}
 .login{max-width:380px;margin:40px auto;padding:20px}
@@ -52,7 +53,7 @@ label{font-weight:600;font-size:14px}
 import { auth, db } from "./firebase.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, query, orderBy, limit, writeBatch, serverTimestamp, Timestamp }
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot, query, orderBy, limit, writeBatch, serverTimestamp, Timestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -65,6 +66,8 @@ const STATUS = { new: "Nouvelle", preparing: "En préparation", ready: "Prête",
 
 let user = null, R = null, P = null, items = [], orders = [], tab = "dash", ordersFilter = "active", unsubs = [], firstOrders = true;
 let tmp = {}; // images en attente
+const ADMIN_UID = "HY3dsORVthNynbAKfAxsDrkS9bt2";
+const isAdmin = () => !!user && user.uid === ADMIN_UID;
 
 /* ---------- Son + notification ---------- */
 let actx;
@@ -107,9 +110,7 @@ window.imgPicked = async (inp, key, maxW, q, prevId) => {
   if (!inp.files[0]) return;
   try { tmp[key] = await pickImage(inp.files[0], maxW, q); $(prevId).src = tmp[key]; $(prevId).style.display = "block"; }
   catch (e) { alert("Impossible de lire cette image."); }
-};
-
-/* ---------- Authentification ---------- */
+};/* ---------- Authentification ---------- */
 function loginScreen(mode) {
   $("root").innerHTML = '<div class="login card"><h1 style="text-align:center">🍽️ RESTO AFRICA</h1>' +
     '<p class="muted" style="text-align:center">' + (mode === "signup" ? "Créez le compte de votre restaurant" : "Connexion du restaurateur") + '</p>' +
@@ -146,7 +147,7 @@ onAuthStateChanged(auth, async u => {
   const ref = doc(db, "restaurants", u.uid);
   const snap = await getDoc(ref);
   if (!snap.exists()) await createRestaurant(u);
-  unsubs.push(onSnapshot(ref, s => { R = s.data(); if (R) { document.documentElement.style.setProperty("--p", R.primary || "#c8102e"); if (!["info", "hours", "settings"].includes(tab) || !$("view")) shell(); } }));
+  unsubs.push(onSnapshot(ref, s => { R = s.data(); if (R) { document.documentElement.style.setProperty("--p", R.primary || "#c8102e"); if (!["info", "hours", "settings", "patron"].includes(tab) || !$("view")) shell(); } }));
   unsubs.push(onSnapshot(doc(db, "config", "pricing"), s => { P = s.exists() ? s.data() : {}; if (tab === "sub" && $("view")) view(); }, () => { P = {}; if (tab === "sub" && $("view")) view(); }));
   unsubs.push(onSnapshot(collection(db, "restaurants", u.uid, "items"), s => { items = s.docs.map(d => ({ id: d.id, ...d.data() })); if (tab === "menu" && !$("modal").innerHTML) view(); }));
   unsubs.push(onSnapshot(query(collection(db, "restaurants", u.uid, "orders"), orderBy("createdAt", "desc"), limit(150)), s => {
@@ -203,15 +204,14 @@ async function createRestaurant(u) {
     b.set(doc(collection(db, "restaurants", u.uid, "items")), { category, name, description, price, sizes, extras, image: "", available: true });
   });
   await b.commit();
-}
-
-/* ---------- Structure ---------- */
-const TABS = [["dash", "Tableau de bord"], ["orders", "Commandes"], ["menu", "Gérer le menu"], ["info", "Informations du restaurant"], ["hours", "Horaires d’ouverture"], ["settings", "Paramètres"], ["sub", "Abonnement"]];
+  }/* ---------- Structure ---------- */
+const TABS = [["dash", "Tableau de bord"], ["orders", "Commandes"], ["menu", "Gérer le menu"], ["info", "Informations du restaurant"], ["hours", "Horaires d’ouverture"], ["settings", "Paramètres"], ["sub", "Abonnement"], ["patron", "Patron"]];
 function shell() {
   if (!R) return;
+  if (tab === "patron" && !isAdmin()) tab = "dash";
   if (!subInfo().active) tab = "sub";
   $("root").innerHTML = '<div class="top"><b>🍽️ ' + esc(R.name) + '</b><button class="btn sm dk" onclick="logout()">Déconnexion</button></div>' +
-    '<div class="nav">' + TABS.map(([k, n]) => '<button id="t_' + k + '" class="' + (tab === k ? "on" : "") + '" onclick="goTab(\'' + k + '\')">' + n + '<span id="b_' + k + '"></span></button>').join("") + '</div>' +
+    '<div class="nav">' + TABS.filter(([k]) => k !== "patron" || isAdmin()).map(([k, n]) => '<button id="t_' + k + '" class="' + (tab === k ? "on" : "") + '" onclick="goTab(\'' + k + '\')">' + n + '<span id="b_' + k + '"></span></button>').join("") + '</div>' +
     '<div class="wrap" id="view"></div>';
   view(); badge();
 }
@@ -224,12 +224,13 @@ function badge() {
 function view() {
   const v = $("view"); if (!v || !R) return;
   if (!subInfo().active && tab !== "sub") tab = "sub";
-  v.innerHTML = banner() + ({ dash, orders: ordersView, menu: menuView, info: infoView, hours: hoursView, settings: settingsView, sub: subView }[tab])();
+  v.innerHTML = banner() + ({ dash, orders: ordersView, menu: menuView, info: infoView, hours: hoursView, settings: settingsView, sub: subView, patron: patronView }[tab])();
 }
 
 /* ---------- Abonnement ---------- */
 const WORKER_URL = "https://resto-activa.alkaolimited.workers.dev";
 function subInfo() {
+  if (isAdmin()) return { legacy: true, active: true };
   const s = R && R.sub;
   if (!s || !s.expiresAt) return { legacy: true, active: true };
   const ms = s.expiresAt.toMillis ? s.expiresAt.toMillis() : Number(s.expiresAt);
@@ -285,9 +286,7 @@ function dash() {
     '<div class="gap"><button class="btn sm" onclick="copyLink()">Copier le lien</button><a class="btn sm sec" target="_blank" href="' + esc(pageUrl()) + '">Ouvrir la page</a></div></div>' +
     '<div class="card"><b>Alertes de commande</b><p class="muted">Gardez cette page ouverte pour entendre un son à chaque nouvelle commande.</p><button class="btn sm" onclick="askNotif()">Activer les notifications</button></div>';
 }
-window.copyLink = async () => { try { await navigator.clipboard.writeText(pageUrl()); alert("Lien copié."); } catch (e) { prompt("Copiez ce lien :", pageUrl()); } };
-
-/* ---------- Commandes ---------- */
+window.copyLink = async () => { try { await navigator.clipboard.writeText(pageUrl()); alert("Lien copié."); } catch (e) { prompt("Copiez ce lien :", pageUrl()); } };/* ---------- Commandes ---------- */
 function ordersView() {
   const list = orders.filter(o => ordersFilter === "all" || ["new", "preparing", "ready"].includes(o.status));
   let h = '<div class="row"><h2 style="margin:0">Commandes</h2><select style="width:auto" onchange="ordersFilter=this.value;view()"><option value="active"' + (ordersFilter === "active" ? " selected" : "") + '>En cours</option><option value="all"' + (ordersFilter === "all" ? " selected" : "") + '>Toutes</option></select></div><br>';
@@ -387,9 +386,7 @@ window.saveItem = async () => {
     else await addDoc(collection(db, "restaurants", user.uid, "items"), data);
     closeM();
   } catch (e) { alert("Enregistrement impossible : " + e.message); }
-};
-
-/* ---------- Informations ---------- */
+};/* ---------- Informations ---------- */
 function infoView() {
   return '<h2>Informations du restaurant</h2><div class="card">' +
     '<label>Nom du restaurant</label><input id="rn" value="' + esc(R.name) + '">' +
@@ -441,6 +438,96 @@ window.saveSettings = async () => {
   if (!settings.pickup && !settings.delivery) return alert("Activez au moins le retrait ou la livraison.");
   try { await saveR({ settings }); alert("Enregistré."); } catch (e) { alert(e.message); }
 };
+
+/* ---------- Patron (réservé à ton compte) ---------- */
+const PKIND = { trial: "Essai", active: "Actif", expired: "Expiré", suspended: "Suspendu", legacy: "Sans limite" };
+let plist = [], pq = "";
+function patronInfo(r) {
+  const s = r.sub;
+  if (!s || !s.expiresAt) return { k: "legacy", label: "Sans limite (ancien compte)" };
+  const ms = s.expiresAt.toMillis(), left = ms - Date.now();
+  const date = new Date(ms).toLocaleDateString("fr-FR");
+  if (s.status === "suspended") return { k: "suspended", label: "Suspendu" };
+  if (left <= 0) return { k: "expired", label: "Expiré le " + date };
+  const days = Math.ceil(left / 86400000);
+  return { k: s.status === "trial" ? "trial" : "active", label: (s.status === "trial" ? "Essai" : "Actif") + " · " + days + " jour(s) restant(s) · jusqu’au " + date };
+}
+function patronView() {
+  if (!isAdmin()) return '<div class="card">Accès réservé.</div>';
+  const Q = P || {};
+  setTimeout(patronLoad, 0);
+  return '<h2>Patron</h2><div class="card"><b>Tarifs de l’abonnement</b>' +
+    '<p class="muted">Ces prix et ces liens s’affichent chez les restaurateurs, dans l’onglet Abonnement. Changez-les ici quand vous voulez.</p>' +
+    '<label>Prix pour 1 mois (FCFA)</label><input id="pp1" type="number" step="1" min="0" value="' + esc(Q.price1 || "") + '">' +
+    '<label>Lien d’achat Chariow — 1 mois</label><input id="pu1" type="url" placeholder="https://…" value="' + esc(Q.buy1 || "") + '">' +
+    '<label>Prix pour 3 mois (FCFA)</label><input id="pp3" type="number" step="1" min="0" value="' + esc(Q.price3 || "") + '">' +
+    '<label>Lien d’achat Chariow — 3 mois</label><input id="pu3" type="url" placeholder="https://…" value="' + esc(Q.buy3 || "") + '">' +
+    '<button class="btn gr" style="width:100%" onclick="patronSavePricing()">Enregistrer les tarifs</button></div>' +
+    '<div id="pstats"></div>' +
+    '<input id="psrch" placeholder="Rechercher par nom, e-mail ou identifiant" oninput="patronSearch(this.value)">' +
+    '<div id="plist"><div class="card muted">Chargement…</div></div>';
+}
+async function patronLoad() {
+  if (!isAdmin() || tab !== "patron") return;
+  try {
+    const s = await getDocs(collection(db, "restaurants"));
+    plist = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    patronDraw();
+  } catch (e) {
+    const el = $("plist");
+    if (el) el.innerHTML = '<div class="card" style="color:#b00020">Lecture impossible : ' + esc(e.message) + '</div>';
+  }
+}
+function patronDraw() {
+  if (!$("plist")) return;
+  const rows = plist.map(r => ({ r, i: patronInfo(r) }));
+  const cnt = k => rows.filter(x => x.i.k === k).length;
+  const f = pq.toLowerCase();
+  const shown = rows.filter(x => !f || ((x.r.name || "") + " " + (x.r.email || "") + " " + x.r.id).toLowerCase().includes(f));
+  $("pstats").innerHTML = '<div class="grid"><div class="stat"><b>' + rows.length + '</b>Restaurants</div><div class="stat"><b>' + cnt("active") + '</b>Actifs</div><div class="stat"><b>' + cnt("trial") + '</b>En essai</div><div class="stat"><b>' + (cnt("expired") + cnt("suspended")) + '</b>Expirés</div></div><br>';
+  let h = "";
+  shown.forEach(({ r, i }) => {
+    h += '<div class="card"><div class="row"><b>' + esc(r.name || "(sans nom)") + '</b><span class="badge b-' + i.k + '">' + esc(PKIND[i.k]) + '</span></div>' +
+      '<div class="muted" style="word-break:break-all">' + esc(r.email || "") + '<br>' + esc(r.id) + '</div><p>' + esc(i.label) + '</p><div class="gap">' +
+      '<button class="btn sm gr" onclick="patronExt(\'' + r.id + '\',1)">+1 mois</button>' +
+      '<button class="btn sm gr" onclick="patronExt(\'' + r.id + '\',3)">+3 mois</button>' +
+      '<button class="btn sm sec" onclick="patronSus(\'' + r.id + '\')">Suspendre</button>' +
+      '<a class="btn sm dk" target="_blank" href="index.html?r=' + esc(r.id) + '">Ouvrir la page</a></div></div>';
+  });
+  $("plist").innerHTML = h || '<div class="card muted">Aucun restaurant.</div>';
+}
+window.patronSearch = v => { pq = v; patronDraw(); };
+window.patronSavePricing = async () => {
+  const p = {
+    price1: Math.round(parseFloat($("pp1").value) || 0),
+    price3: Math.round(parseFloat($("pp3").value) || 0),
+    buy1: $("pu1").value.trim(),
+    buy3: $("pu3").value.trim()
+  };
+  if (!(p.price1 > 0) || !(p.price3 > 0)) return alert("Entrez les deux prix.");
+  try { await setDoc(doc(db, "config", "pricing"), p); alert("Tarifs enregistrés."); }
+  catch (e) { alert("Erreur : " + e.message); }
+};
+window.patronExt = async (id, months) => {
+  const r = plist.find(x => x.id === id);
+  if (!r || !confirm("Ajouter " + months + " mois à " + (r.name || id) + " ?")) return;
+  const cur = r.sub && r.sub.expiresAt ? r.sub.expiresAt.toMillis() : 0;
+  const keep = r.sub && r.sub.status !== "suspended" && cur > Date.now();
+  const d = new Date(keep ? cur : Date.now());
+  d.setMonth(d.getMonth() + months);
+  try {
+    await updateDoc(doc(db, "restaurants", id), { sub: { status: "active", plan: months + "m", expiresAt: Timestamp.fromDate(d) } });
+    await patronLoad();
+  } catch (e) { alert("Erreur : " + e.message); }
+};
+window.patronSus = async id => {
+  const r = plist.find(x => x.id === id);
+  if (!r || !confirm("Suspendre " + (r.name || id) + " ?")) return;
+  try {
+    await updateDoc(doc(db, "restaurants", id), { sub: { status: "suspended", plan: (r.sub && r.sub.plan) || "", expiresAt: Timestamp.fromMillis(Date.now() - 1000) } });
+    await patronLoad();
+  } catch (e) { alert("Erreur : " + e.message); }
+};
 </script>
 </body>
-  </html>
+</html>
