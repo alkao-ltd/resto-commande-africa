@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /resto-commande-africa/admin.html
+Disallow: /resto-commande-africa/super.html
+
+Sitemap: https://alkao-ltd.github.io/resto-commande-africa/sitemap.xml
